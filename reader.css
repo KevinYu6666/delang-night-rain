@@ -1,3 +1,4 @@
+@font-face{font-family:Jacket;src:url("assets/fonts/jacket.woff2") format("woff2");font-display:swap}
 @font-face{font-family:Song;src:url("assets/fonts/body.woff2") format("woff2");font-display:swap}
 @font-face{font-family:Brush;src:url("assets/fonts/title.woff2?v=3") format("woff2");font-display:swap}
 @font-face{font-family:Ink;src:url("assets/fonts/alt.woff2") format("woff2");font-display:swap}
@@ -11,7 +12,7 @@
 @supports(height:100dvh){:root{--height:100dvh}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0;overflow:hidden;background:#071314;color:var(--paper);font-family:var(--body);-webkit-text-size-adjust:100%}
-body{position:relative;width:100%;height:var(--height);isolation:isolate}
+body{position:relative;z-index:0;width:100%;height:var(--height);isolation:isolate}
 button,input,output{font:inherit;color:inherit}
 button{position:relative;display:inline-flex;align-items:center;justify-content:center;padding:0;min-width:44px;min-height:44px;background:none;border:0;cursor:pointer;touch-action:manipulation;transition:color .25s,background-color .25s,transform .22s;user-select:none}
 button:focus-visible,input:focus-visible{outline:2px solid #f6d9a8;outline-offset:3px;border-radius:4px}
@@ -22,10 +23,13 @@ svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.56;strok
 .defs{width:0;height:0;position:absolute}
 [hidden],body[data-mode=cover] .reader-only,body[data-mode=book] .cover-only{display:none!important}
 ::selection{background:#99653d96;color:white}
-#backdrop,#pictures,#rain,#shade,.photo,#transition{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-#backdrop{overflow:hidden;z-index:-1;background:#071415}
-.photo{object-fit:cover;object-position:var(--x,50%) var(--y,50%);opacity:0;transition:opacity 1.02s ease;will-change:opacity}
-.photo.show{opacity:1}
+#backdrop,#pictures,#rain,#shade,.photo,#transition{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none}
+#backdrop{overflow:hidden;z-index:0;background:#071415}
+#cover,#reader{z-index:1;top:0;right:0;bottom:0;left:0}
+#pictures{background-repeat:no-repeat;background-size:cover}
+.photo{display:block;object-fit:cover;object-position:var(--x,50%) var(--y,50%);opacity:1}
+.photo.incoming{animation:revealPhoto var(--dissolve,940ms) ease}
+@keyframes revealPhoto{from{opacity:0}to{opacity:1}}
 #shade{background:linear-gradient(180deg,#040e1475,transparent 20%,transparent 74%,#031013c2),linear-gradient(90deg,#03101191 0%,#0511124d 32%,transparent 65%)}
 header{position:absolute;z-index:3;top:calc(var(--top) + 1.4vh);left:var(--edge);right:var(--edge);display:flex;align-items:center;justify-content:space-between;font-size:15px;pointer-events:none;text-shadow:0 1px 8px #030b0b}
 header>*{pointer-events:auto}
@@ -44,7 +48,7 @@ nav{gap:6px}
 .genre i{position:relative;width:42px;height:1px;background:linear-gradient(90deg,#d7b47e61,#e9ce9b)}
 .genre i:after,.track:before{content:"";width:5px;height:5px;position:absolute;top:-2px;right:-1px;transform:rotate(45deg);background:var(--amber)}
 .bookname{font-size:min(9.2vw,16.3vh,193px);margin-left:-.08em}
-h1{font:normal 1em/1.1 Brush,var(--body);margin:0;color:#f5f2e6;white-space:nowrap;filter:drop-shadow(1px 5px 11px #0005)}
+h1{font:normal 1em/1.1 Jacket,var(--body);margin:0;color:#f5f2e6;white-space:nowrap;filter:drop-shadow(1px 5px 11px #0005)}
 h1 span{display:inline-block;transform:rotate(-3deg);margin-right:.045em}
 h1 span:nth-child(2){transform:translateY(.025em) rotate(1deg)}
 h1 span:nth-child(3){transform:translateY(-.015em) rotate(-4deg)}
@@ -61,7 +65,7 @@ blockquote{color:#e5e6dd;font-size:clamp(17px,1.44vw,30px);line-height:2.05;lett
 .tip{position:absolute;bottom:calc(var(--foot) + 3vh);left:var(--edge);gap:12px;font:13px "Microsoft YaHei",sans-serif;color:#cad2cccf;letter-spacing:.16em}
 .tip svg{width:19px}
 body[data-mode=book] header{top:var(--top)}
-#home{font:400 26px Brush,var(--body);letter-spacing:.12em;gap:16px}
+#home{font:400 26px Jacket,var(--body);letter-spacing:.12em;gap:16px}
 #home svg{width:21px}
 #options{font:22px Georgia,serif}
 #reader{position:absolute;inset:0;touch-action:pinch-zoom}
@@ -255,8 +259,7 @@ h2{font-size:21px;font-weight:400;letter-spacing:.18em;margin:0}
 @keyframes tubeLight{0%,100%{opacity:.16}28%{opacity:.51}45%{opacity:.33}62%,72%{opacity:.58}82%{opacity:.25}}
 /* Scene changes. Keep the previous photograph opaque until the new one covers it. */
 #lens{position:absolute;inset:0;pointer-events:none;overflow:hidden;isolation:isolate}
-.photo{transition-duration:var(--dissolve,940ms)}
-.photo.underlay{opacity:1;transition:none}
+.photo.underlay{animation:none;opacity:1}
 #lens:before,#lens:after{content:"";position:absolute;inset:0;opacity:0}
 #lens[data-cut=memory]:before{background:linear-gradient(116deg,transparent,#eebe7959 44%,#fff5cf33,transparent 75%);animation:spillLight 1.24s both}
 #lens[data-cut=night]:before{background:linear-gradient(30deg,#001a23,#101c20);animation:toNight .98s ease-out both}

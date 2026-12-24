@@ -95,7 +95,7 @@ for (const seq of book.pages) {
       focus:seq.focus, gate:i === seq.scenes.length-1 ? seq.gate : null});
   });
 }
-const findScene = offset => scenes.find(s=>s.end>offset) || scenes.at(-1);
+const findScene = offset => scenes.find(s=>s.end>offset) || scenes[scenes.length-1];
 // Interleaves have no manuscript length. A bookmarked chapter title and its first
 // paragraph share an offset but remain distinct destinations when going back.
 const plates = book.chapters.map((chapter,i)=>{
@@ -121,12 +121,13 @@ function prepareAhead(scene) {
   const next=adjacent(scene,1);
   const keys = [scene.soundCue?.name,next?.effect,next?.soundCue?.name,...Object.keys(next?.tracks||{})];
   sound.warm(keys.filter(Boolean));
-  if (next) preloadTimer=setTimeout(()=>{
-    if (current!==scene) return;
+  if (next && !standalone) preloadTimer=setTimeout(()=>{
+    if (current!==scene || document.hidden || !navigator.onLine || constrained()) return;
     warmShot=new Image();
+    warmShot.dataset.frame=next.art;
     warmShot.fetchPriority='low';
     warmShot.src=imageUrl(next.art);
-  },180);
+  },650);
 }
 function sceneMix(scene,throughTitle) {
   clearTimeout(settleTimer);
@@ -177,47 +178,130 @@ function atmosphere() {
   body.classList.toggle('animate',settings.motion);
   window.setWeather(weather,settings.motion);
 }
+// Always mount the local frame first. Network art is an upgrade, never the clock
+// that decides whether the reader is allowed to see the next illustration.
+const stills=window.stills||{};
+const pictures=$('pictures');
+currentPhoto=$('poster');
+let upgradeTimer, deadline, loadingImage, unavailableUntil=0;
+const standalone=location.protocol==='file:' && imageUrl('village').startsWith('data:');
+function constrained() {
+  const net=navigator.connection;
+  return !standalone && (net?.saveData || /(^|-)2g$|^3g$/.test(net?.effectiveType||'') ||
+    (net?.downlink>0 && net.downlink<1.2) || performance.now()<unavailableUntil);
+}
+function stopUpgrade(){
+  clearTimeout(upgradeTimer);
+  clearTimeout(deadline);
+  if(loadingImage){
+    loadingImage.onload=loadingImage.onerror=null;
+    if(!loadingImage.complete)loadingImage.removeAttribute('src');
+    loadingImage=null;
+  }
+}
+function installFrame(img,name,cut,quality) {
+  const old=currentPhoto;
+  const sameScene=old?.dataset.frame===name;
+  if(old===img)return;
+  const pos=frames[name][2]+'%';
+  img.alt='';
+  img.dataset.frame=name;
+  img.dataset.quality=quality;
+  img.style.setProperty('--x',pos);
+  img.style.setProperty('--dissolve',({chapter:1280,leave:1140,night:1040,memory:1170,wake:570,water:1260}[cut]||880)+'ms');
+  img.className='photo show';
+  if(sameScene && old.isConnected) {
+    // Upgrade in place; preserve the ongoing transition instead of restarting it.
+    old.src=img.src;
+    old.dataset.quality=quality;
+    return;
+  }
+  currentPhoto=img;
+  for(const stale of Array.from(pictures.children))if(stale!==old)stale.remove();
+  if(old) {
+    old.className='photo underlay';
+    if(settings.motion)img.classList.add('incoming');
+    setTimeout(()=>old.remove(),settings.motion?1370:0);
+  }
+  pictures.appendChild(img);
+}
+function preview(name,cut) {
+  if(!stills[name])return false;
+  pictures.style.backgroundPosition=frames[name][2]+'% 50%';
+  pictures.style.backgroundImage='url("'+stills[name]+'")';
+  if(currentPhoto?.dataset.frame!==name){
+    const local=new Image();
+    local.src=stills[name];
+    installFrame(local,name,cut,'inline');
+  }
+  return true;
+}
+function upgrade(name,cut,id,forceFull=false){
+  stopUpgrade();
+  if(id!==artToken || (!standalone && navigator.onLine===false))return;
+  const compactURL='assets/mobile/'+name+'.jpg', fullURL=imageUrl(name);
+  const useSmall=!forceFull && constrained();
+  function attempt(url,alternate) {
+    const cached=warmShot?.getAttribute('src')===url;
+    const img=loadingImage=cached?warmShot:new Image();
+    if(cached)warmShot=null;
+    img.fetchPriority='high';
+    const done=()=>{
+      if(id!==artToken || img!==loadingImage)return;
+      if(!img.naturalWidth){fail();return;}
+      clearTimeout(deadline);
+      loadingImage=null;img.onload=img.onerror=null;
+      installFrame(img,name,cut,url===fullURL?'full':'mobile');
+      if($('landscape').open && current?.art===name)$('detail').src=img.src;
+    };
+    const fail=()=>{
+      if(id!==artToken || img!==loadingImage)return;
+      stopUpgrade();
+      if(standalone)return;
+      if(url===fullURL)unavailableUntil=performance.now()+15000;
+      if(alternate)attempt(alternate,null);
+    };
+    img.onload=done;img.onerror=fail;
+    if(!standalone)deadline=setTimeout(fail,alternate && !forceFull?2600:8500);
+    if(!cached)img.src=url;
+    else if(img.complete)done();
+  }
+  attempt(useSmall?compactURL:fullURL,(!standalone && !useSmall)?compactURL:null);
+}
 function photograph(name,focus=false,cut='') {
   const frame = frames[name];
   weather = focus ? 'none' : frame[4];
   atmosphere();
   body.dataset.art=name;
-  if (requested === name) return;
-  requested = name;
-  const id = ++artToken;
-  $('practical').removeAttribute('data-light');
-  if (currentPhoto?.dataset.frame===name) {
-    $('practical').dataset.light=name;
-    return;
+  if(requested===name)return;
+  requested=name;
+  const id=++artToken;
+  stopUpgrade();
+  $('practical').dataset.light=name;
+  const available=preview(name,cut);
+  if(!available) {
+    // Can occur only during the first streamed download, e.g. jumping ahead.
+    pictures.style.backgroundImage='none';
+    pictures.replaceChildren();
+    currentPhoto=null;
   }
-  const img = warmShot?.getAttribute('src')===imageUrl(name) ? warmShot : new Image();
-  warmShot=null;
-  img.className='photo';
-  img.dataset.frame=name;
-  img.style.setProperty('--x',frame[2]+'%');
-  img.style.setProperty('--dissolve',({chapter:1280,leave:1140,night:1040,memory:1170,wake:570,water:1260}[cut]||880)+'ms');
-  img.alt='';
-  img.onload=()=>{
-    if (id!==artToken || currentPhoto===img) return;
-    img.onload=img.onerror=null;
-    const old=currentPhoto;
-    currentPhoto=img;
-    $('practical').dataset.light=name;
-    // An opaque photograph under the fading one prevents an accidental dip
-    // to black. Only scripted scene changes and chapter turns dim the stage.
-    for(const stale of [...$('pictures').children]) if(stale!==old)stale.remove();
-    if(old)old.className='photo underlay';
-    $('pictures').append(img);
-    void img.offsetWidth;
-    img.classList.add('show');
-    if(old)setTimeout(()=>old.remove(),settings.motion?1370:0);
-  };
-  img.onerror=()=>{
-    if(id===artToken) {requested='';notify('画面载入失败，仍可继续阅读');}
-  };
-  if(!img.hasAttribute('src') || (img.complete && !img.naturalWidth)) img.src=imageUrl(name);
-  else if (img.complete) img.onload();
+  if(warmShot && warmShot.dataset.frame!==name) {
+    warmShot.removeAttribute('src');
+    warmShot=null;
+  }
+  if(standalone || warmShot?.complete || !available)upgrade(name,cut,id);
+  else upgradeTimer=setTimeout(()=>upgrade(name,cut,id),120);
 }
+window.addEventListener('stills',()=>{
+  if(!requested || !stills[requested])return;
+  if(currentPhoto?.dataset.frame!==requested || !pictures.style.backgroundImage)preview(requested,'');
+  if($('landscape').open && !$('detail').naturalWidth)$('detail').src=stills[requested];
+});
+window.addEventListener('online',()=>{
+  unavailableUntil=0;
+  if(requested && currentPhoto?.dataset.quality!=='full')upgrade(requested,'',artToken);
+});
+
 
 function fontDefault() {
   return low.matches ? 17 : compact.matches ? (innerWidth>550 ? 22 : innerWidth<370 ? 17:19) : clamp(Math.round(innerWidth/65),19,28);
@@ -592,7 +676,9 @@ $('panel').onclick=e=>{
 };
 $('picture').onclick=()=>{
   if(locked||!current)return;
-  $('detail').src=imageUrl(current.art);
+  const name=current.art;
+  $('detail').src=currentPhoto?.dataset.frame===name?currentPhoto.src:(stills[name]||imageUrl(name));
+  if(currentPhoto?.dataset.quality!=='full' && !standalone && !loadingImage)upgrade(name,'',artToken,true);
   $('detail').alt=descriptions[current.art];
   $('landscape').showModal();
 };
@@ -677,5 +763,14 @@ window.addEventListener('wheel',e=>{
   turn(e.deltaY>0?1:-1);
 },{passive:true});
 syncSettings();cover();
-Promise.all([document.fonts.load('20px Song','于航'),document.fonts.load('20px Brush','童年'),document.fonts.load('20px Ink','他')]).then(resizeBook);
+body.dataset.ready='true';
+if(window.deferredStart)$(window.deferredStart).click();
+if(document.fonts)document.fonts.addEventListener('loadingdone',resizeBook);
+if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='127.0.0.1')){
+  document.addEventListener('DOMContentLoaded',()=>{
+    navigator.serviceWorker.register('./sw.js')
+      .then(()=>navigator.serviceWorker.ready)
+      .then(reg=>reg.active?.postMessage('prime')).catch(()=>{});
+  },{once:true});
+}
 })();

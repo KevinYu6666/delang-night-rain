@@ -41,7 +41,7 @@ window.createSound = function createSound(notify = () => {}) {
       for (let i=0; i<raw.length; i++) bytes[i] = raw.charCodeAt(i);
       data = bytes.buffer;
     } else {
-      const response = await fetch(src, {signal:task.controller.signal});
+      const response = await fetch(src, {signal:task.controller.signal,priority:'low'});
       if (!response.ok) throw new Error('Audio unavailable');
       data = await response.arrayBuffer();
     }
@@ -61,11 +61,13 @@ window.createSound = function createSound(notify = () => {}) {
     }
     const task = {controller:new AbortController()};
     loading.set(name,task);
+    const deadlineTimer=setTimeout(()=>task.controller.abort(),18000);
     decode(src,task).then(buffer => {
       cache.set(name,{buffer,bytes:buffer.length * buffer.numberOfChannels * 4});
     },error => {
-      if (error.name !== 'AbortError') cache.set(name,{error,bytes:0,until:performance.now()+4000});
+      if (error.name !== 'AbortError' || mix.has(name)) cache.set(name,{error,bytes:0,until:performance.now()+4000});
     }).finally(() => {
+      clearTimeout(deadlineTimer);
       loading.delete(name);
       refresh(); // 只按最新场景决定播放，慢请求不能切回旧场景。
     });
