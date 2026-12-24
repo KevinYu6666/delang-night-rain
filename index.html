@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1516">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="于航匆匆赶到德朗村时，已经是晚上10点了。戴上耳机，读《德朗夜雨》前三章的试读片段。">
+  <meta name="robots" content="noindex, noarchive">
+  <title>德朗夜雨 · 试读</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="reader.css">
+</head>
+<body data-mode="cover">
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="defs" aria-hidden="true">
+  <symbol id="mountain" viewBox="0 0 62 42">
+    <g stroke-width="1.65"><path d="M2 31 13 21l6 3 14-18 12 16 5-2 10 11M12 32l10-5 6 2 12-9 10 9M21 34l13-1 11 1m-15 4h8M25 19 29 16l4 2 4-3"/><path d="M6 18A23 23 0 0 1 24 3m20 2a23 23 0 0 1 11 11" opacity=".6"/></g>
+    <circle cx="16" cy="13" r="3.5" fill="currentColor" stroke="none"/>
+  </symbol>
+  <symbol id="sound" viewBox="0 0 24 24"><path d="M3 10v4M7.5 6v12M12 3v18M16.5 7v10M21 10v4"/></symbol>
+  <symbol id="mute" viewBox="0 0 24 24"><path d="M3 10v4m4-7v10m5-13v16m4-11 6 6m-6 0 6-6"/></symbol>
+  <symbol id="full" viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5"/></symbol>
+  <symbol id="unfull" viewBox="0 0 24 24"><path d="M8 4v5H3m13-5v5h5M8 20v-5H3m13 5v-5h5"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M3 5.5h1M8 5.5h13M3 12h1m4 0h13M3 18.5h1M8 18.5h13"/></symbol>
+  <symbol id="right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+  <symbol id="left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="go" viewBox="0 0 40 16"><path d="M2 8h35l-8-6" stroke-width="1.2"/></symbol>
+  <symbol id="cross" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+  <symbol id="headset" viewBox="0 0 24 24"><path d="M3 17v-5a9 9 0 0 1 18 0v5"/><rect x="3" y="12" width="4.5" height="8" rx="1.4"/><rect x="16.5" y="12" width="4.5" height="8" rx="1.4"/></symbol>
+  <symbol id="frame" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m3 17 5-5 3 3 5-6 6 7"/><circle cx="8" cy="9" r="1"/></symbol>
+  <symbol id="back" viewBox="0 0 24 24"><path d="M3 12h18M10 5l-7 7 7 7"/></symbol>
+</svg>
+<div id="backdrop" aria-hidden="true">
+  <div id="pictures"></div>
+  <canvas id="rain"></canvas>
+  <div id="shade"></div>
+</div>
+<header>
+  <div class="brand cover-only"><svg><use href="#mountain"/></svg><span>沉浸阅读</span></div>
+  <button id="home" class="reader-only" title="返回封面" aria-label="返回封面"><svg><use href="#back"/></svg><span>德朗夜雨</span></button>
+  <nav aria-label="阅读工具">
+    <button id="audio" aria-label="静音" title="静音" aria-pressed="true"><svg><use href="#sound"/></svg><span class="cover-only" id="audioLabel">声音开</span></button>
+    <button id="options" class="reader-only" aria-label="阅读设置" title="阅读设置">Aa</button>
+    <button id="contents" class="reader-only" aria-label="目录" title="目录"><svg><use href="#list"/></svg></button>
+    <i class="divider"></i>
+    <button id="fullscreen" title="全屏" aria-label="全屏"><svg><use href="#full"/></svg></button>
+  </nav>
+</header>
+<main id="cover" class="cover-only">
+  <div class="jacket">
+    <div class="genre" aria-label="悬疑小说"><i></i>悬疑小说</div>
+    <div class="bookname"><h1 aria-label="德朗夜雨"><span>德</span><span>朗</span><span>夜</span><span>雨</span></h1><span class="stamp">试读</span></div>
+    <blockquote id="quote"></blockquote>
+    <div class="actions">
+      <button id="start"><span>开始阅读</span><svg><use href="#go"/></svg></button>
+      <button id="catalog"><svg><use href="#list"/></svg>目录</button>
+    </div>
+  </div>
+  <div class="tip"><svg><use href="#headset"/></svg>建议佩戴耳机阅读</div>
+</main>
+<main class="reader-only" id="reader">
+  <button id="picture" title="查看场景" aria-label="查看场景"><svg><use href="#frame"/></svg></button>
+  <div id="page" aria-label="正文">
+    <article id="story" aria-live="polite" aria-atomic="true"></article>
+    <button id="gate" hidden></button>
+  </div>
+  <footer>
+    <button id="previous" aria-label="向前翻阅" title="向前翻阅"><svg><use href="#left"/></svg></button>
+    <button id="chapter" title="打开目录"></button>
+    <div class="track" role="progressbar" aria-label="全书进度" aria-valuemin="0" aria-valuemax="100"><div id="progress"></div></div>
+    <span id="percent">0%</span>
+    <button id="next" aria-label="向后翻阅" title="向后翻阅"><svg><use href="#right"/></svg></button>
+  </footer>
+</main>
+<div id="measure" aria-hidden="true"></div>
+<div id="transition" aria-hidden="true"></div>
+<dialog id="panel" aria-labelledby="panelTitle">
+  <div class="dialogHead"><h2 id="panelTitle">目录</h2><button id="close" aria-label="关闭"><svg><use href="#cross"/></svg></button></div>
+  <div id="index"></div>
+  <div id="settings" hidden>
+    <div class="row"><span>字号</span><button id="smaller" aria-label="减小字号">A−</button><output id="fontSize"></output><button id="larger" aria-label="增大字号">A+</button></div>
+    <div class="row"><span>行距</span><button data-height="1.72">紧凑</button><button data-height="1.98">标准</button><button data-height="2.3">宽松</button></div>
+    <div class="row"><label for="volume">音量</label><input id="volume" type="range" min="0" max="100"><output id="level" for="volume"></output></div>
+    <div class="row"><label for="motion">动态效果</label><input id="motion" type="checkbox"></div>
+  </div>
+</dialog>
+<dialog id="landscape" aria-label="场景画面">
+  <img id="detail" alt="">
+  <button id="exitView" aria-label="返回正文"><svg><use href="#cross"/></svg></button>
+</dialog>
+<div id="notice" role="status" aria-live="polite"></div>
+<script src="story.js"></script>
+<script src="sound.js"></script>
+<script src="weather.js"></script>
+<script src="reader.js"></script>
+</body>
+</html>
