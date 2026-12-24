@@ -1,6 +1,6 @@
 # 德朗夜雨
 
-[**打开试读**](https://kevinyu6666.github.io/delang-night-rain/)
+[**打开试读**](https://kevinyu6666.github.io/delang-night-rain/index.html)
 
 > 村寨实在是安静的可怕。
 >

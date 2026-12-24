@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#071314">
+  <meta name="robots" content="noindex, noarchive">
+  <meta name="referrer" content="no-referrer">
+  <title>德朗夜雨 · 返回试读</title>
+  <script>
+    // A pasted link can include punctuation or invisible characters. Never
+    // redirect the canonical entry, another project, or a missing asset.
+    const base = '/delang-night-rain/';
+    const path = location.pathname;
+    if (path.startsWith(base) && !path.startsWith(base + 'assets/') &&
+        ![base, base + 'index.html', base + '404.html'].includes(path) &&
+        !/\.(?:js|css|webp|mp3|woff2|xml|json|ico|txt)$/i.test(path)) {
+      location.replace(base + 'index.html');
+    }
+  </script>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;background:#071314;color:#fbf4e8;font:18px/1.8 "Songti SC",SimSun,serif}
+    main{min-height:100vh;min-height:100dvh;display:grid;align-content:center;justify-items:start;
+      padding:clamp(30px,9vw,154px);
+      background:linear-gradient(110deg,#021013ec,#02101344),url("/delang-night-rain/assets/scenes/village.webp") 70% center/cover}
+    h1{font-weight:400;font-size:clamp(40px,7vw,105px);line-height:1.25;letter-spacing:.1em;margin:0}
+    p{margin:1.2em 0 1.9em;color:#efe8da;text-shadow:0 1px 7px #000}
+    a{display:inline-block;background:#ebd1a2;color:#211e19;border-radius:3px;text-decoration:none;padding:.6em 1.45em;letter-spacing:.14em}
+    a:focus-visible{outline:2px solid white;outline-offset:5px}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>德朗夜雨</h1>
+    <p>这个地址打不开，请从封面进入。</p>
+    <a href="/delang-night-rain/index.html">打开试读　→</a>
+  </main>
+</body>
+</html>
