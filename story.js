@@ -50,7 +50,7 @@ window.BOOK = {
           "soundCue": {
             "name": "wiper",
             "level": 0.68,
-            "delay": 1500,
+            "delay": 4150,
             "offset": 30
           },
           "lines": [

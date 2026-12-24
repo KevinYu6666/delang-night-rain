@@ -111,23 +111,33 @@ function adjacent(s,dir) {
   return scenes[s.index+dir];
 }
 let current = null, sheet = 0, sheets = [], currentPhoto, requested, locked = false;
-let weather = 'drizzle', artToken = 0, lastGate = null, resizeTimer, turnTimer;
+let weather = 'drizzle', lastGate = null, resizeTimer, turnTimer;
 const imageUrl = name => window.media('assets/scenes/'+name+'.webp');
-let warmShot, preloadTimer, cueTimer, settleTimer, drag;
+let cueTimer, settleTimer, drag, primeTimer;
 const sounded = new Set();
 const plateName = $('chapterName');
-function prepareAhead(scene) {
-  clearTimeout(preloadTimer);
+function openingScene() {
+  const s=findScene(settings.offset);
+  return settings.onPlate && plates[s.chapter] || s;
+}
+function audioPlan(scene) {
   const next=adjacent(scene,1);
-  const keys = [scene.soundCue?.name,next?.effect,next?.soundCue?.name,...Object.keys(next?.tracks||{})];
-  sound.warm(keys.filter(Boolean));
-  if (next && !standalone) preloadTimer=setTimeout(()=>{
-    if (current!==scene || document.hidden || !navigator.onLine || constrained()) return;
-    warmShot=new Image();
-    warmShot.dataset.frame=next.art;
-    warmShot.fetchPriority='low';
-    warmShot.src=imageUrl(next.art);
-  },650);
+  const after=next&&adjacent(next,1);
+  const keys=[scene.soundCue?.name,next?.effect,next?.soundCue?.name,after?.effect,after?.soundCue?.name];
+  return {effects:keys.filter(Boolean),tracks:scene.tracks,next:Object.keys(next?.tracks||{})};
+}
+function prepareAhead(scene) {
+  const {effects,next}=audioPlan(scene);
+  sound.warm(effects,next);
+  aheadArt(adjacent(scene,1));
+}
+function primeReading(){
+  const first=openingScene();
+  aheadArt(first);
+  clearTimeout(primeTimer);
+  if(!settings.muted && settings.volume)primeTimer=setTimeout(()=>{
+    if(!current&&!settings.muted && !document.hidden)sound.prime(audioPlan(first));
+  },slowLink()?1800:700);
 }
 function sceneMix(scene,throughTitle) {
   clearTimeout(settleTimer);
@@ -178,31 +188,39 @@ function atmosphere() {
   body.classList.toggle('animate',settings.motion);
   window.setWeather(weather,settings.motion);
 }
-// Always mount the local frame first. Network art is an upgrade, never the clock
-// that decides whether the reader is allowed to see the next illustration.
+// All network paths end in a native-height image. A narrow screen can skip
+// fetching off-screen pixels without losing any of the 941 original rows.
 const stills=window.stills||{};
 const pictures=$('pictures');
 currentPhoto=$('poster');
-let upgradeTimer, deadline, loadingImage, unavailableUntil=0;
 const standalone=location.protocol==='file:' && imageUrl('village').startsWith('data:');
-function constrained() {
-  const net=navigator.connection;
-  return !standalone && (net?.saveData || /(^|-)2g$|^3g$/.test(net?.effectiveType||'') ||
-    (net?.downlink>0 && net.downlink<1.2) || performance.now()<unavailableUntil);
+const phone=matchMedia('(max-aspect-ratio:3/5)');
+function slowLink(){
+  const c=navigator.connection;
+  return !!c && (c.saveData || c.downlink<1.2 || c.effectiveType==='2g' || c.effectiveType==='slow-2g' || c.effectiveType==='3g');
 }
-function stopUpgrade(){
-  clearTimeout(upgradeTimer);
-  clearTimeout(deadline);
-  if(loadingImage){
-    loadingImage.onload=loadingImage.onerror=null;
-    if(!loadingImage.complete)loadingImage.removeAttribute('src');
-    loadingImage=null;
-  }
+let extrasLoaded=false;
+function loadExtras(){
+  if(extrasLoaded||standalone)return;
+  const template=$('lateFonts');
+  if(!template)return;
+  extrasLoaded=true;
+  const fonts=()=>document.head.appendChild(template.content);
+  if(slowLink() && navigator.onLine)setTimeout(fonts,2200);else fonts();
+  const album=document.createElement('script');
+  album.src='assets/reserve.js';
+  album.fetchPriority='low';
+  album.onerror=()=>{extrasLoaded=false;album.remove();};
+  document.head.appendChild(album);
 }
+const originalCache=new Map();
+let nextTimer, retryTimer, fallbackTimer, activeCut='', prefetchTimer;
+const keyFor=name=>!standalone&&phone.matches?'portrait/'+name:'wide/'+name;
+
 function installFrame(img,name,cut,quality) {
   const old=currentPhoto;
   const sameScene=old?.dataset.frame===name;
-  if(old===img)return;
+  if(old===img){img.dataset.quality=quality;return;}
   const pos=frames[name][2]+'%';
   img.alt='';
   img.dataset.frame=name;
@@ -211,9 +229,8 @@ function installFrame(img,name,cut,quality) {
   img.style.setProperty('--dissolve',({chapter:1280,leave:1140,night:1040,memory:1170,wake:570,water:1260}[cut]||880)+'ms');
   img.className='photo show';
   if(sameScene && old.isConnected) {
-    // Upgrade in place; preserve the ongoing transition instead of restarting it.
-    old.src=img.src;
-    old.dataset.quality=quality;
+    pictures.replaceChild(img,old);
+    currentPhoto=img;
     return;
   }
   currentPhoto=img;
@@ -221,87 +238,175 @@ function installFrame(img,name,cut,quality) {
   if(old) {
     old.className='photo underlay';
     if(settings.motion)img.classList.add('incoming');
-    setTimeout(()=>old.remove(),settings.motion?1370:0);
+    setTimeout(()=>{if(old!==currentPhoto)old.remove();},settings.motion?1370:0);
   }
   pictures.appendChild(img);
 }
-function preview(name,cut) {
-  if(!stills[name])return false;
+
+function setBackdrop(name,url) {
   pictures.style.backgroundPosition=frames[name][2]+'% 50%';
-  pictures.style.backgroundImage='url("'+stills[name]+'")';
+  pictures.style.backgroundImage='url("'+url+'")';
+}
+function showOriginal(entry) {
+  if(entry.key!==keyFor(requested) || entry.name!==requested || !entry.ready)return;
+  const {name,img}=entry;
+  // Never swap a sharp frame back to its preview, even for a single paint.
+  if(stills[name])setBackdrop(name,stills[name]);
+  else pictures.style.backgroundImage='none';
+  installFrame(img,name,activeCut,'full');
+  if(current || !slowLink())setTimeout(loadExtras,800);
+  clearTimeout(fallbackTimer);
+}
+function presentDetail(src,name){
+  if(current?.art!==name || $('detail').src===src)return;
+  // Replace the element instead of changing its source during an ongoing
+  // decode. A late response cannot replace the next scene's lightbox.
+  const img=new Image();
+  img.id='detail';
+  img.alt=descriptions[name];
+  img.src=src;
+  $('detail').replaceWith(img);
+}
+function loadOriginal(name,priority='low',wide=false) {
+  const key=wide?'wide/'+name:keyFor(name);
+  let entry=originalCache.get(key);
+  if(entry){
+    originalCache.delete(key);originalCache.set(key,entry);
+    if(priority==='high'&&entry.img)entry.img.fetchPriority='high';
+    return entry;
+  }
+  const portrait=key.startsWith('portrait/');
+  const sources=[];
+  if(portrait){
+    if(name==='village')sources.push('assets/portrait/village.avif');
+    sources.push('assets/portrait/'+name+'.webp');
+  }
+  sources.push(imageUrl(name));
+  if(!standalone)sources.push('assets/mobile/'+name+'.jpg');
+  entry={name,key,ready:false,attempts:new Set(),wide:!portrait};
+  originalCache.set(key,entry);
+  // Bound decoded memory and abort obsolete work after a jump, but keep the
+  // previous frame available for backtracking and the next two for reading.
+  for(const [k,item] of originalCache){
+    if(originalCache.size<=5)break;
+    if(k===keyFor(requested)||k===key)continue;
+    item.dispose(); originalCache.delete(k);
+  }
+  let delayed;
+  entry.dispose=()=>{
+    clearTimeout(delayed);
+    for(const img of entry.attempts){
+      img.onload=img.onerror=null;
+      img.removeAttribute('src');
+    }
+    entry.attempts.clear();
+  };
+  function next() {
+    clearTimeout(delayed);
+    if(entry.ready || originalCache.get(key)!==entry)return;
+    const url=sources.shift();
+    if(!url){
+      if(entry.attempts.size===0){
+        originalCache.delete(key);
+        if(key===keyFor(requested) && navigator.onLine!==false && !standalone){
+          clearTimeout(retryTimer);
+          retryTimer=setTimeout(()=>{if(key===keyFor(requested)&&!document.hidden)loadOriginal(name,'high');},8000);
+        }
+      }
+      return;
+    }
+    const img=new Image();
+    entry.img=img;
+    entry.attempts.add(img);
+    img.fetchPriority=key===keyFor(requested)?'high':priority;
+    img.decoding='async';
+    img.onerror=()=>{
+      entry.attempts.delete(img);
+      if(!entry.attempts.size)next();
+    };
+    img.onload=async()=>{
+      if(img.decode)try{await img.decode();}catch{}
+      if(entry.ready||originalCache.get(key)!==entry)return;
+      if(!img.naturalWidth){entry.attempts.delete(img);next();return;}
+      entry.attempts.delete(img);
+      entry.ready=true;
+      entry.img=img;
+      entry.wide=img.naturalWidth>=1600;
+      entry.dispose();
+      showOriginal(entry);
+      if($('landscape').open && entry.wide)presentDetail(img.src,name);
+    };
+    img.src=url;
+    // Let a slow original finish. The parallel recovery path is full size too.
+    if(sources.length)delayed=setTimeout(next,12000);
+  }
+  next();
+  return entry;
+}
+function preview(name,cut) {
+  if(!stills[name]){loadExtras();return;}
+  if(currentPhoto?.dataset.frame===name&&currentPhoto.dataset.quality==='full')return;
+  setBackdrop(name,stills[name]);
   if(currentPhoto?.dataset.frame!==name){
     const local=new Image();
     local.src=stills[name];
-    installFrame(local,name,cut,'inline');
+    installFrame(local,name,cut,'temporary');
   }
-  return true;
 }
-function upgrade(name,cut,id,forceFull=false){
-  stopUpgrade();
-  if(id!==artToken || (!standalone && navigator.onLine===false))return;
-  const compactURL='assets/mobile/'+name+'.jpg', fullURL=imageUrl(name);
-  const useSmall=!forceFull && constrained();
-  function attempt(url,alternate) {
-    const cached=warmShot?.getAttribute('src')===url;
-    const img=loadingImage=cached?warmShot:new Image();
-    if(cached)warmShot=null;
-    img.fetchPriority='high';
-    const done=()=>{
-      if(id!==artToken || img!==loadingImage)return;
-      if(!img.naturalWidth){fail();return;}
-      clearTimeout(deadline);
-      loadingImage=null;img.onload=img.onerror=null;
-      installFrame(img,name,cut,url===fullURL?'full':'mobile');
-      if($('landscape').open && current?.art===name)$('detail').src=img.src;
-    };
-    const fail=()=>{
-      if(id!==artToken || img!==loadingImage)return;
-      stopUpgrade();
-      if(standalone)return;
-      if(url===fullURL)unavailableUntil=performance.now()+15000;
-      if(alternate)attempt(alternate,null);
-    };
-    img.onload=done;img.onerror=fail;
-    if(!standalone)deadline=setTimeout(fail,alternate && !forceFull?2600:8500);
-    if(!cached)img.src=url;
-    else if(img.complete)done();
-  }
-  attempt(useSmall?compactURL:fullURL,(!standalone && !useSmall)?compactURL:null);
-}
-function photograph(name,focus=false,cut='') {
-  const frame = frames[name];
-  weather = focus ? 'none' : frame[4];
+function photograph(name,focus=false,cut='',force=false) {
+  weather=focus?'none':frames[name][4];
   atmosphere();
   body.dataset.art=name;
-  if(requested===name)return;
+  if(requested===name&&!force)return;
   requested=name;
-  const id=++artToken;
-  stopUpgrade();
+  activeCut=cut;
+  clearTimeout(retryTimer);clearTimeout(fallbackTimer);
   $('practical').dataset.light=name;
-  const available=preview(name,cut);
-  if(!available) {
-    // Can occur only during the first streamed download, e.g. jumping ahead.
-    pictures.style.backgroundImage='none';
-    pictures.replaceChildren();
-    currentPhoto=null;
+  const entry=loadOriginal(name,'high');
+  if(entry.ready)showOriginal(entry);
+  else if(!force){
+    // Allow an in-flight prefetch to reach the next animation frame. Cached
+    // scenes, including back turns, bypass the temporary layer entirely.
+    if(!currentPhoto || name==='village' || !settings.motion)preview(name,cut);
+    else fallbackTimer=setTimeout(()=>{
+      if(requested===name&&!entry.ready)preview(name,cut);
+    },270);
   }
-  if(warmShot && warmShot.dataset.frame!==name) {
-    warmShot.removeAttribute('src');
-    warmShot=null;
+}
+function aheadArt(next) {
+  clearTimeout(nextTimer);
+  clearTimeout(prefetchTimer);
+  if(!next || standalone || document.hidden)return;
+  // Start early for a reader lingering on the current frame. On slow links,
+  // prefetch one shot at a time, never the whole chapter at once.
+  const started=performance.now();
+  function warmNext(){
+    if(document.hidden)return;
+    if(current && slowLink() && !originalCache.get(keyFor(current.art))?.ready && performance.now()-started<5000){
+      nextTimer=setTimeout(warmNext,180);
+      return;
+    }
+    loadOriginal(next.art,'low');
+    if(navigator.connection?.saveData)return;
+    const following=adjacent(next,1);
+    if(following)prefetchTimer=setTimeout(()=>{
+      if(!document.hidden && originalCache.get(keyFor(next.art))?.ready)loadOriginal(following.art,'low');
+    },3500);
   }
-  if(standalone || warmShot?.complete || !available)upgrade(name,cut,id);
-  else upgradeTimer=setTimeout(()=>upgrade(name,cut,id),120);
+  nextTimer=setTimeout(warmNext,current?500:(slowLink()?1500:800));
 }
 window.addEventListener('stills',()=>{
-  if(!requested || !stills[requested])return;
-  if(currentPhoto?.dataset.frame!==requested || !pictures.style.backgroundImage)preview(requested,'');
-  if($('landscape').open && !$('detail').naturalWidth)$('detail').src=stills[requested];
+  if(requested && currentPhoto?.dataset.frame!==requested && !originalCache.get(keyFor(requested))?.ready)preview(requested,activeCut);
+  if($('landscape').open && !$('detail').naturalWidth && stills[requested])presentDetail(stills[requested],requested);
 });
-window.addEventListener('online',()=>{
-  unavailableUntil=0;
-  if(requested && currentPhoto?.dataset.quality!=='full')upgrade(requested,'',artToken);
-});
-
+function reselect(){
+  if(!requested)return;
+  photograph(requested,!!current?.focus,'',true);
+  aheadArt(current?adjacent(current,1):openingScene());
+}
+if(phone.addEventListener)phone.addEventListener('change',reselect);
+else phone.addListener(reselect);
+window.addEventListener('online',()=>{reselect();loadExtras();});
 
 function fontDefault() {
   return low.matches ? 17 : compact.matches ? (innerWidth>550 ? 22 : innerWidth<370 ? 17:19) : clamp(Math.round(innerWidth/65),19,28);
@@ -522,7 +627,11 @@ function goTo(offset, {animate=true, reset=false, title=false, jump=false, carry
   const changed=before!==s;
   const reverse=offset<previous || (before && !before.titlePage && s.titlePage && offset===previous);
   const plate=!!s.titlePage;
-  if(!reset && (jump || reverse || (changed && !carry)))sound.cancelEffect();
+  if(!reset){
+    clearTimeout(primeTimer);
+    clearTimeout(cueTimer);
+    sound.pageChanged({carry:carry&&!jump&&!reverse});
+  }
   if(!before) {
     body.dataset.mode='book';
     $('start').blur();
@@ -557,12 +666,12 @@ function enter(offset,title=false){
 }
 function cover() {
   clearTimeout(turnTimer); locked=false;
-  clearTimeout(cueTimer);clearTimeout(preloadTimer);clearTimeout(settleTimer);
+  clearTimeout(cueTimer);clearTimeout(primeTimer);clearTimeout(settleTimer);
   cutTo('');
   $('interleaf').hidden=true;
   $('interleaf').classList.remove('reveal');
   delete body.dataset.plate;
-  warmShot=null;
+
   $('transition').className='';
   sound.cancelEffect();
   sound.warm([]);
@@ -576,6 +685,7 @@ function cover() {
   $('gate').hidden=true;
   photograph('village');
   sound.mix(ambient);
+  primeReading();
 }
 function turn(direction) {
   if(!current||locked||$('panel').open||$('landscape').open)return;
@@ -604,7 +714,9 @@ function turn(direction) {
 function resizeBook(){
   if(!current)return;
   const offset=settings.offset;
+  const oldFrom=sheets[sheet].from,oldTo=sheets[sheet].to;
   goTo(offset,{animate:false,reset:true,title:current.titlePage});
+  if(sheets[sheet].from!==oldFrom || sheets[sheet].to!==oldTo)sound.pageChanged();
   settings.offset=offset; save();
 }
 function label(el,text){
@@ -677,9 +789,8 @@ $('panel').onclick=e=>{
 $('picture').onclick=()=>{
   if(locked||!current)return;
   const name=current.art;
-  $('detail').src=currentPhoto?.dataset.frame===name?currentPhoto.src:(stills[name]||imageUrl(name));
-  if(currentPhoto?.dataset.quality!=='full' && !standalone && !loadingImage)upgrade(name,'',artToken,true);
-  $('detail').alt=descriptions[current.art];
+  const full=loadOriginal(name,'high',true);
+  presentDetail(full.ready?full.img.src:currentPhoto?.dataset.frame===name?currentPhoto.src:(stills[name]||imageUrl(name)),name);
   $('landscape').showModal();
 };
 $('landscape').onclick=()=>$('landscape').close();
@@ -723,8 +834,9 @@ document.addEventListener('fullscreenchange',()=>{
   label($('fullscreen'),full?'退出全屏':'全屏');
 });
 document.addEventListener('visibilitychange',()=>{
-  if(document.hidden){clearTimeout(cueTimer);sound.pause();}
-  else sound.resume();
+  if(document.hidden){
+    clearTimeout(cueTimer);clearTimeout(nextTimer);clearTimeout(prefetchTimer);sound.pause();
+  } else {sound.resume();reselect();}
 });
 window.addEventListener('pagehide',()=>sound.pause());
 window.addEventListener('pageshow',()=>{if(!document.hidden)sound.resume();});
@@ -764,6 +876,7 @@ window.addEventListener('wheel',e=>{
 },{passive:true});
 syncSettings();cover();
 body.dataset.ready='true';
+if(!standalone)setTimeout(loadExtras,!navigator.onLine?0:slowLink()?13500:3300);
 if(window.deferredStart)$(window.deferredStart).click();
 if(document.fonts)document.fonts.addEventListener('loadingdone',resizeBook);
 if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='127.0.0.1')){
