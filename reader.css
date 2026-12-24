@@ -1,5 +1,5 @@
 @font-face{font-family:Song;src:url("assets/fonts/body.woff2") format("woff2");font-display:swap}
-@font-face{font-family:Brush;src:url("assets/fonts/title.woff2") format("woff2");font-display:swap}
+@font-face{font-family:Brush;src:url("assets/fonts/title.woff2?v=3") format("woff2");font-display:swap}
 @font-face{font-family:Ink;src:url("assets/fonts/alt.woff2") format("woff2");font-display:swap}
 :root{
   color-scheme:dark; --paper:#f3f0e5; --amber:#e6c696; --dim:#c4ccca;
@@ -243,5 +243,71 @@ h2{font-size:21px;font-weight:400;letter-spacing:.18em;margin:0}
   #chapter{font-size:12px}
   #page{padding-inline:6.8vw}
 }
+
+/* Dim, slow spill from the two television screens. Follow object-fit:cover on rotation. */
+#practical{position:absolute;pointer-events:none;inset:0;mix-blend-mode:screen}
+#practical[data-light=supper],#practical[data-light=tv]{
+  --film:max(100vw,calc(var(--height) * 1.77778));
+  --cx:calc(74% - var(--film) * .09);--cy:calc(50% - var(--film) * .033);
+  background:radial-gradient(ellipse calc(var(--film)*.11) calc(var(--film)*.092) at var(--cx) var(--cy),#609dff87,transparent 79%);
+  opacity:.21;animation:tubeLight 5.6s .68s ease-in-out infinite alternate}
+#practical[data-light=tv]{--cx:calc(24% - var(--film) * .065);--cy:calc(50% - var(--film) * .019)}
+@keyframes tubeLight{0%,100%{opacity:.16}28%{opacity:.51}45%{opacity:.33}62%,72%{opacity:.58}82%{opacity:.25}}
+/* Scene changes. Keep the previous photograph opaque until the new one covers it. */
+#lens{position:absolute;inset:0;pointer-events:none;overflow:hidden;isolation:isolate}
+.photo{transition-duration:var(--dissolve,940ms)}
+.photo.underlay{opacity:1;transition:none}
+#lens:before,#lens:after{content:"";position:absolute;inset:0;opacity:0}
+#lens[data-cut=memory]:before{background:linear-gradient(116deg,transparent,#eebe7959 44%,#fff5cf33,transparent 75%);animation:spillLight 1.24s both}
+#lens[data-cut=night]:before{background:linear-gradient(30deg,#001a23,#101c20);animation:toNight .98s ease-out both}
+#lens[data-cut=wake]:before{background:#000;animation:wake .84s both}
+#lens[data-cut=water]:before{background:radial-gradient(closest-side at 50% 48%,transparent 20%,#1848468a 49%,#001316 85%);animation:underCurrent 1.25s ease-out both}
+#lens[data-cut=chapter]:before{background:linear-gradient(111deg,#020809 4%,#0d1919 65%,#050b0e);animation:dip 1.52s both}
+#lens[data-cut=chapter]:after{
+  inset:-20% -36%;background:linear-gradient(105deg,transparent 27%,#03080888 42%,#080d0cd1 48%,#392d225e 49.8%,#fbcf90a1 50%,#ceab7024 50.23%,transparent 61%);
+  animation:sheetTurn 1.34s cubic-bezier(.3,.08,.27,.97) both}
+#lens.reverse:after{animation-direction:reverse}
+#lens[data-cut=leave]:before{background:radial-gradient(ellipse,transparent,#061213 80%);animation:dip 1s both}
+#lens[data-cut=leave]:after{background:linear-gradient(90deg,transparent,#e9c58940,transparent);animation:spillLight .96s both}
+@keyframes toNight{0%,100%{opacity:0}32%{opacity:.59}}
+@keyframes dip{0%,100%{opacity:0}23%,39%{opacity:.91}}
+@keyframes sheetTurn{0%{transform:translateX(46%);opacity:0}20%,65%{opacity:1}100%{opacity:0;transform:translateX(-46%)}}
+@keyframes spillLight{0%{opacity:0;transform:translateX(-47%)}48%{opacity:.86}100%{opacity:0;transform:translateX(60%)}}
+@keyframes wake{0%,100%{opacity:0}23%{opacity:.95}42%{opacity:.77}}
+@keyframes underCurrent{0%{opacity:0;transform:scale(1.65)}34%{opacity:.89;transform:scale(.8)}100%{opacity:0;transform:scale(1.8)}}
+body[data-mode=book] #story.enter[data-arrive=scene]{animation-delay:.14s}
+body[data-mode=book] #story.enter[data-arrive=leave]{animation-delay:.39s;animation-duration:.83s}
+body[data-mode=book] #story.enter[data-arrive=page]{animation:nextLines .45s both}
+body[data-mode=book] #story.enter[data-arrive=back]{animation:previousLines .42s both}
+@keyframes nextLines{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes previousLines{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+/* Blank verso preceding each chapter. A tap can turn the leaf immediately. */
+body[data-mode=book][data-plate=true] #shade{
+  background:linear-gradient(180deg,#060a0ab3,transparent 26%,transparent 74%,#020909bf),
+  radial-gradient(ellipse 36% 83% at 50% 50%,#020b09a3,transparent)}
+body[data-mode=book][data-plate=true] #page{padding:0;align-items:center;justify-content:center;text-align:center}
+#interleaf{display:flex;align-items:center;flex-direction:column;text-shadow:0 3px 17px #0009}
+#ordinal{display:flex;align-items:center;gap:1.25em;font-size:clamp(14px,1.21vw,22px);letter-spacing:.42em;color:var(--amber);padding-left:.42em}
+#ordinal:before,#ordinal:after{content:"";height:1px;width:clamp(24px,4vw,74px);background:linear-gradient(90deg,transparent,currentColor)}
+#ordinal:after{transform:rotate(180deg)}
+#chapterName{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.045em;font:normal min(15.4vh,12.3vw,166px)/1.05 Brush,var(--body);color:#f8f2de;margin:.28em 0 .24em;letter-spacing:0}
+#chapterName span:last-child{transform:translateX(-.026em)}
+body[data-art=tide] #chapterName{color:#e3eeed}
+.waterline{width:clamp(96px,9vw,149px);height:auto;color:var(--amber);stroke-width:1.05}
+body[data-plate=true] #gate{margin-top:clamp(28px,6.4vh,95px);color:var(--paper);font-size:clamp(15px,1.18vw,20px);padding-inline:12px;gap:13px;letter-spacing:.24em}
+#interleaf.reveal #ordinal{animation:chapterInk .86s .53s both}
+#interleaf.reveal #chapterName span{animation:chapterInk 1s .7s both}
+#interleaf.reveal #chapterName span+span{animation-delay:.88s}
+#interleaf.reveal .waterline{animation:linesOut 1.07s .92s both}
+#interleaf.reveal~#gate{animation:inkIn .67s 1.14s both}
+@keyframes chapterInk{0%{opacity:0;filter:blur(4px);transform:translateY(7px)}100%{opacity:1;filter:none}}
+@keyframes linesOut{0%{opacity:0;clip-path:inset(0 50%)}100%{opacity:.94;clip-path:inset(0)}}
+@media(max-aspect-ratio:1/1){#chapterName{font-size:min(23vw,13.5vh)}}
+@media(max-height:540px){
+  #chapterName{font-size:clamp(32px,14.8vh,68px);margin:.14em 0;flex-direction:row;gap:.15em}
+  #ordinal{font-size:13px}
+  body[data-plate=true] #gate{margin-top:9px}
+}
+
 body.still *,body.still *:before,body.still *:after{animation:none!important;transition:none!important}
 @media(prefers-reduced-motion:reduce){body:not(.animate) *{animation:none!important;transition:none!important}}

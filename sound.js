@@ -6,6 +6,7 @@ window.createSound = function createSound(notify = () => {}) {
   const valid = name => typeof name === 'string' && /^[\p{L}\p{N}._-]+$/u.test(name);
   let ctx, master, unlocked = false, paused = false, muted = false, volume = .65;
   let mix = new Map(), warm = new Set(), pending, shot, tail, timeout, lastNotice = -Infinity;
+  let blendMs = 1450;
   const audible = () => unlocked && !paused && !muted && volume > 0;
 
   function failed(error) {
@@ -220,7 +221,7 @@ window.createSound = function createSound(notify = () => {}) {
         loops.set(name,v);
         if (v.tag) v.tag.volume = v.current * volume;
         playTag(v);
-        fade(v,mix.get(name),1450);
+        fade(v,mix.get(name),blendMs);
       }
       if (pending?.name === name) {
         const left = pending.until - performance.now();
@@ -257,7 +258,8 @@ window.createSound = function createSound(notify = () => {}) {
       retireEffect();
       prune();
     },
-    mix(tracks = {}) {
+    mix(tracks = {},duration=1450) {
+      blendMs=duration;
       const previous = mix;
       mix = new Map(Object.entries(tracks).filter(([name,n]) => valid(name) && clamp(n)>0)
         .map(([name,n]) => [name,clamp(n)]));
@@ -265,7 +267,7 @@ window.createSound = function createSound(notify = () => {}) {
         if (mix.has(name)) continue;
         // 快翻只留最近一组淡出。全静音段更快收住尾音。
         if (!previous.has(name) && mix.size) release(v);
-        else fade(v,0,mix.size ? 1450 : 180);
+        else fade(v,0,mix.size ? blendMs : 180);
       }
       refresh();
     },

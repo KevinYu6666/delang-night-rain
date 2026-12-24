@@ -24,6 +24,13 @@ const sound = window.createSound(notify);
 
 // Desktop text anchor, phone anchor, photo focal point, ink, atmosphere, verbal rhythm.
 const frames = {
+  plane:   ['center','top',83,'gold','dust',1],
+  tide:    ['center','top',18,'blue','none',1],
+  desks:   ['left','top',65,'deep','none',1],
+  after:   ['left','bottom',83,'blue','none',1],
+  supper:  ['left','bottom',74,'gold','none',1],
+  chalk:   ['left','top',72,'gold','dust',1],
+  closing: ['right','top',9,'blue','none',1],
   door:    ['left','top',75,'gold','none',1.04],
   arrival: ['left','bottom',83,'blue','drizzle',1],
   gate:    ['left','top',76,'blue','drizzle',1.02],
@@ -64,6 +71,8 @@ const frames = {
   city:    ['left','bottom',68,'blue','rain',1.02]
 };
 const descriptions = {
+  plane:'水中的梧桐叶和树影',tide:'楼群在河水里的倒影',desks:'公司里空下来的工位',
+  after:'晨光照到床边的空酒瓶',supper:'窗后亮着的老电视和灶台',chalk:'课桌上的铅笔和课本',closing:'逐渐合拢的卷帘门',
   glass:'木桌上的玻璃酒杯',
   door:'出租车门外的夜色', arrival:'山路上远去的尾灯', gate:'湿漉漉的木寨门', loss:'纸页上的婚戒', void:'暗处的侧脸', wait:'等在门前的人', sill:'作业本与窗闩', evening:'暮色里独自回家的男孩', snacks:'放学递来的零食', street:'梧桐树下去车站的小街', book:'阳光下的百科全书', graduate:'玻璃幕墙前的背影', slum:'城中村的窄楼', booth:'小饭馆的卡座', card:'信封里露出的一张卡', dawn:'凌晨街角的两个背影', start:'初创公司的账本', success:'落日下并肩的两人',
   taxi:'湿漉漉的盘山路', cab:'车窗与紧握的双手', village:'细雨中的德朗上寨', valley:'欧兑河与群山',
@@ -87,14 +96,29 @@ for (const seq of book.pages) {
   });
 }
 const findScene = offset => scenes.find(s=>s.end>offset) || scenes.at(-1);
+// Interleaves have no manuscript length. A bookmarked chapter title and its first
+// paragraph share an offset but remain distinct destinations when going back.
+const plates = book.chapters.map((chapter,i)=>{
+  if (!chapter.plate) return null;
+  const entry=scenes.find(s=>s.chapter===i);
+  return {...chapter.plate,chapter:i,start:entry.start,end:entry.start,index:entry.index-1,
+    titlePage:true,gate:'begin',parts:[],focus:false};
+});
+function adjacent(s,dir) {
+  if (s.titlePage) return scenes[s.index+(dir>0?1:0)];
+  if (dir===1 && s.gate==='chapter') return plates[s.chapter+1];
+  if (dir===-1 && s.start===plates[s.chapter]?.start) return plates[s.chapter];
+  return scenes[s.index+dir];
+}
 let current = null, sheet = 0, sheets = [], currentPhoto, requested, locked = false;
 let weather = 'drizzle', artToken = 0, lastGate = null, resizeTimer, turnTimer;
 const imageUrl = name => window.media('assets/scenes/'+name+'.webp');
-let warmShot, preloadTimer, cueTimer, drag;
+let warmShot, preloadTimer, cueTimer, settleTimer, drag;
 const sounded = new Set();
+const plateName = $('chapterName');
 function prepareAhead(scene) {
   clearTimeout(preloadTimer);
-  const next = scenes[scene.index+1];
+  const next=adjacent(scene,1);
   const keys = [scene.soundCue?.name,next?.effect,next?.soundCue?.name,...Object.keys(next?.tracks||{})];
   sound.warm(keys.filter(Boolean));
   if (next) preloadTimer=setTimeout(()=>{
@@ -102,28 +126,58 @@ function prepareAhead(scene) {
     warmShot=new Image();
     warmShot.fetchPriority='low';
     warmShot.src=imageUrl(next.art);
-  },220);
+  },180);
 }
-function cueForPage(previous) {
+function sceneMix(scene,throughTitle) {
+  clearTimeout(settleTimer);
+  sound.mix(scene.tracks,throughTitle?2400:undefined);
+  if (scene.settle) {
+    settleTimer=setTimeout(()=>{
+      if(current===scene)sound.mix(scene.settle.tracks,2100);
+    },scene.settle.delay);
+  }
+}
+// The offset is anchored in the book, not in the current line wrapping. Only a
+// real forward reveal can arm a sound. A resize can keep, never restart, one.
+function cueForPage(forward, reflow=false) {
   const scene=current, cue=scene.soundCue;
-  const range=sheets[sheet];
-  clearTimeout(cueTimer);
-  if (!cue || sounded.has(scene.index) || previous>=range.from) return;
-  const pos=scene.start+cue.offset;
+  if (!reflow)clearTimeout(cueTimer);
+  if (!forward || !cue || sounded.has(scene.index))return;
+  const range=sheets[sheet], pos=scene.start+cue.offset;
   if (pos<range.from || pos>=range.to) return;
-  // A page change, font reflow or background switch must never fire stale events.
+  const delay=cue.delay??clamp(180+(pos-range.from)*38,330,3800);
   cueTimer=setTimeout(()=>{
-    if(document.hidden || $('panel').open || $('landscape').open || scene!==current || sheets[sheet]!==range) return;
+    if(document.hidden || $('panel').open || $('landscape').open || scene!==current)return;
+    const page=sheets[sheet];
+    if(pos<page.from || pos>=page.to || settings.muted || !settings.volume)return;
     sounded.add(scene.index);
     sound.effect(cue.name,cue.level);
-  },clamp(190+(pos-range.from)*9,210,1150));
+  },delay);
+}
+function cutTo(kind,reverse=false) {
+  const lens=$('lens');
+  lens.removeAttribute('data-cut');
+  lens.classList.toggle('reverse',reverse);
+  if (!settings.motion || !kind) return;
+  void lens.offsetWidth;
+  lens.dataset.cut=kind;
+}
+function transitionFor(before,after) {
+  if(after.titlePage)return 'chapter';
+  if(before?.titlePage)return 'leave';
+  if(!before || before===after)return '';
+  if(after.art==='room' && before.art==='water')return 'wake';
+  if(after.art==='surface')return 'water';
+  if(['loss','wait','slum','graduate','city','void','evening','dawn','desks'].includes(after.art))return 'night';
+  if(['supper','book','chalk','office','success','after','train'].includes(after.art))return 'memory';
+  return '';
 }
 function atmosphere() {
   body.classList.toggle('still',!settings.motion);
   body.classList.toggle('animate',settings.motion);
   window.setWeather(weather,settings.motion);
 }
-function photograph(name,focus=false) {
+function photograph(name,focus=false,cut='') {
   const frame = frames[name];
   weather = focus ? 'none' : frame[4];
   atmosphere();
@@ -131,26 +185,35 @@ function photograph(name,focus=false) {
   if (requested === name) return;
   requested = name;
   const id = ++artToken;
+  $('practical').removeAttribute('data-light');
+  if (currentPhoto?.dataset.frame===name) {
+    $('practical').dataset.light=name;
+    return;
+  }
   const img = warmShot?.getAttribute('src')===imageUrl(name) ? warmShot : new Image();
   warmShot=null;
-  img.className = 'photo';
+  img.className='photo';
+  img.dataset.frame=name;
   img.style.setProperty('--x',frame[2]+'%');
-  img.alt = '';
-  img.onload = () => {
-    if (id !== artToken) return;
-    const old = currentPhoto;
-    currentPhoto = img;
+  img.style.setProperty('--dissolve',({chapter:1280,leave:1140,night:1040,memory:1170,wake:570,water:1260}[cut]||880)+'ms');
+  img.alt='';
+  img.onload=()=>{
+    if (id!==artToken || currentPhoto===img) return;
+    img.onload=img.onerror=null;
+    const old=currentPhoto;
+    currentPhoto=img;
+    $('practical').dataset.light=name;
+    // An opaque photograph under the fading one prevents an accidental dip
+    // to black. Only scripted scene changes and chapter turns dim the stage.
+    for(const stale of [...$('pictures').children]) if(stale!==old)stale.remove();
+    if(old)old.className='photo underlay';
     $('pictures').append(img);
-    img.getBoundingClientRect();
+    void img.offsetWidth;
     img.classList.add('show');
-    if (old) {
-      old.classList.remove('show');
-      setTimeout(()=>old.remove(),settings.motion?1100:0);
-    }
-    for (const stale of [...$('pictures').children]) if(stale!==old && stale!==img) stale.remove();
+    if(old)setTimeout(()=>old.remove(),settings.motion?1370:0);
   };
-  img.onerror = () => {
-    if (id === artToken) {requested='';notify('画面载入失败，仍可继续阅读');}
+  img.onerror=()=>{
+    if(id===artToken) {requested='';notify('画面载入失败，仍可继续阅读');}
   };
   if(!img.hasAttribute('src') || (img.complete && !img.naturalWidth)) img.src=imageUrl(name);
   else if (img.complete) img.onload();
@@ -181,7 +244,15 @@ function fragments(s,from,to) {
     if (b<=a) continue;
     const para=document.createElement('p');
     para.dataset.line = p.n;
-    para.textContent = p.t.slice(a,b);
+    // Short book titles and quoted vocabulary look awkward when split across lines.
+    for(const bit of p.t.slice(a,b).split(/(《[^》]{1,6}》|"[\u4e00-\u9fff]{2,4}")/u)){
+      if(/^(《[^》]{1,6}》|"[\u4e00-\u9fff]{2,4}")$/u.test(bit)){
+        const term=document.createElement('span');
+        term.style.whiteSpace='nowrap';
+        term.textContent=bit;
+        para.append(term);
+      } else if(bit)para.append(bit);
+    }
     if (special.has(p.n)) para.className='emphasis';
     else if (p.t.length>46) para.className='long';
     if (p.n===1) para.classList.add('lead');
@@ -202,7 +273,7 @@ function paginate(s) {
   const finalRoom = s.gate || s.index===scenes.length-1;
   const reserve = finalRoom ? low.matches ? 58 : (s.gate==='open'?92:82) : 0;
   const cap = h - reserve - (compact.matches?innerHeight*.024:0) - 3;
-  const phoneSpace = {door:.32,arrival:.36,snacks:.34,card:.36,street:.34,sill:.35,evening:.37,dawn:.37,success:.33,
+  const phoneSpace = {supper:.34,closing:.37,after:.32,chalk:.39,desks:.35,door:.32,arrival:.36,snacks:.34,card:.36,street:.34,sill:.35,evening:.37,dawn:.37,success:.33,
                       surface:.52,youth:.345,window:.36,village:.36,water:.39,taxi:.45,cab:.37,
                       table:.42,toast:.34,pub:.34,bus:.40,alley:.42};
   const ideal = innerHeight * (compact.matches ? (phoneSpace[s.art]||.46) : low.matches ? .67 : .6);
@@ -271,7 +342,7 @@ function gateView(name) {
   gate.removeAttribute('data-action');
   if(!name) return;
   const action=actions[name];
-  const label=action?.label||{turn:'翻页',continue:'继续阅读',chapter:'下一章',end:'试读至此　返回封面'}[name];
+  const label=action?.label||{turn:'翻页',continue:'继续阅读',chapter:'下一章',begin:'进入本章',end:'试读至此　返回封面'}[name];
   const decoration=name==='touch'?'<span class="ripples" aria-hidden="true"></span>':
     action?'<span class="seal" aria-hidden="true"></span>':'';
   gate.innerHTML=decoration+'<span>'+label+'</span>'+(!decoration?icon('go','arrow'):'');
@@ -327,7 +398,19 @@ handle.addEventListener('pointercancel',finishDrag);
 function display(animate=true) {
   const {from,to}=sheets[sheet], s=current;
   const text=$('story'), chapter=book.chapters[s.chapter];
-  text.replaceChildren(fragments(s,from,to));
+  const plate=!!s.titlePage;
+  $('interleaf').hidden=!plate;
+  text.hidden=plate;
+  if(plate) {
+    $('ordinal').textContent='第'+chapter.number+'章';
+    plateName.replaceChildren(...Array.from(chapter.name,c=>{
+      const glyph=document.createElement('span');
+      glyph.textContent=c;
+      return glyph;
+    }));
+    $('interleaf').classList.toggle('reveal',animate && settings.motion);
+  } else $('interleaf').classList.remove('reveal');
+  text.replaceChildren(plate?document.createDocumentFragment():fragments(s,from,to));
   const atEnd = sheet===sheets.length-1;
   gateView(atEnd ? gateFor(s) : null);
   const progress = s.end===length && atEnd ? 100 : Math.floor(from/length*100);
@@ -343,43 +426,58 @@ function display(animate=true) {
   body.style.setProperty('--reach',clamp((text.clientHeight+gateHeight+61)/innerHeight*100,26,68)+'%');
   text.classList.remove('enter');
   if(animate && settings.motion) {void text.offsetWidth; text.classList.add('enter');}
+  settings.onPlate=plate;
   settings.offset=from;
   save();
 }
-function goTo(offset, animate=true, reset=false) {
-  const s = findScene(offset);
-  const previous=current ? sheets[sheet].from : offset;
-  if(!reset && previous>offset)sound.cancelEffect();
-  const first = !current;
-  if(first) {
+function goTo(offset, {animate=true, reset=false, title=false, jump=false, carry=false}={}) {
+  const storyScene=findScene(offset);
+  const s=(title && storyScene.start===offset && plates[storyScene.chapter]) || storyScene;
+  const before=current;
+  const previous=before ? sheets[sheet].from : offset;
+  const changed=before!==s;
+  const reverse=offset<previous || (before && !before.titlePage && s.titlePage && offset===previous);
+  const plate=!!s.titlePage;
+  if(!reset && (jump || reverse || (changed && !carry)))sound.cancelEffect();
+  if(!before) {
     body.dataset.mode='book';
     $('start').blur();
   }
-  if(current!==s || reset) {
+  const cut=transitionFor(before,s);
+  if(changed || reset) {
     current=s;
-    photograph(s.art,s.focus);
-    sheets=paginate(s);
-    if(!reset){
-      sound.mix(s.tracks);
+    body.dataset.plate=String(plate);
+    if(changed)cutTo(animate?cut:'',reverse);
+    photograph(s.art,s.focus,cut);
+    if (plate) {
+      textStyle(s);
+      sheets=[{from:s.start,to:s.start}];
+    } else sheets=paginate(s);
+    if(changed) {
+      sceneMix(s,plate || before?.titlePage);
       prepareAhead(s);
     }
-  }
+  } else if(animate) cutTo('');
   sheet=Math.max(0,sheets.findIndex(p=>offset<p.to));
+  $('story').dataset.arrive=changed?(cut==='leave'?'leave':'scene'):(reverse?'back':'page');
   display(animate);
-  cueForPage(previous);
+  cueForPage(!reset && !plate && (!offset || (!jump && !reverse && !!before)),reset);
 }
-function enter(offset){
+function enter(offset,title=false){
   if(locked) return;
   settings.finished=false;
-  sound.cancelEffect();
   if(!offset)sounded.clear();
   if($('panel').open) $('panel').close();
-  goTo(offset);
+  goTo(offset,{title,jump:true});
   sound.unlock();
 }
 function cover() {
   clearTimeout(turnTimer); locked=false;
-  clearTimeout(cueTimer);clearTimeout(preloadTimer);
+  clearTimeout(cueTimer);clearTimeout(preloadTimer);clearTimeout(settleTimer);
+  cutTo('');
+  $('interleaf').hidden=true;
+  $('interleaf').classList.remove('reveal');
+  delete body.dataset.plate;
   warmShot=null;
   $('transition').className='';
   sound.cancelEffect();
@@ -399,13 +497,14 @@ function turn(direction) {
   if(!current||locked||$('panel').open||$('landscape').open)return;
   if(direction<0) {
     const start=sheets[sheet].from;
-    if(start)goTo(start-1);
+    if(!current.titlePage && plates[current.chapter]?.start===start)goTo(start,{title:true});
+    else if(start)goTo(start-1);
     return;
   }
   if(lastGate==='end'){settings.finished=true;settings.offset=0;save();cover();return;}
   const next=sheets[sheet].to;
   const action=actions[lastGate];
-  if(!action){sound.cancelEffect();goTo(next);return;}
+  if(!action){goTo(next,{title:lastGate==='chapter'});return;}
   locked=true;
   clearTimeout(cueTimer);
   const nextScene=scenes[current.index+1];
@@ -415,13 +514,13 @@ function turn(direction) {
   transition.className='';
   void transition.offsetWidth;
   transition.className=lastGate==='touch'?'wave':lastGate;
-  const finish=()=>{locked=false;goTo(next);};
+  const finish=()=>{locked=false;goTo(next,{carry:true});};
   if(settings.motion)turnTimer=setTimeout(finish,action.ms);else finish();
 }
 function resizeBook(){
   if(!current)return;
   const offset=settings.offset;
-  goTo(offset,false,true);
+  goTo(offset,{animate:false,reset:true,title:current.titlePage});
   settings.offset=offset; save();
 }
 function label(el,text){
@@ -461,13 +560,13 @@ function dialog(index) {
         chapter.classList.add('current');
         chapter.innerHTML+='<span>阅读中</span>';
       }else chapter.innerHTML+=icon('right');
-      chapter.onclick=()=>enter(s.start);
+      chapter.onclick=()=>enter(s.start,!!c.plate);
       $('index').append(chapter);
     });
   } else syncSettings();
   $('panel').showModal();
 }
-$('start').onclick=()=>enter(settings.offset);
+$('start').onclick=()=>enter(settings.offset,settings.onPlate);
 $('catalog').onclick=$('chapter').onclick=$('contents').onclick=()=>dialog(true);
 $('options').onclick=()=>dialog(false);
 // Chromium can suppress the click immediately following a fast flick. Open these
@@ -492,6 +591,7 @@ $('panel').onclick=e=>{
   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('panel').close();
 };
 $('picture').onclick=()=>{
+  if(locked||!current)return;
   $('detail').src=imageUrl(current.art);
   $('detail').alt=descriptions[current.art];
   $('landscape').showModal();
@@ -536,7 +636,10 @@ document.addEventListener('fullscreenchange',()=>{
   $('fullscreen').innerHTML=icon(full?'unfull':'full');
   label($('fullscreen'),full?'退出全屏':'全屏');
 });
-document.addEventListener('visibilitychange',()=>document.hidden?sound.pause():sound.resume());
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){clearTimeout(cueTimer);sound.pause();}
+  else sound.resume();
+});
 window.addEventListener('pagehide',()=>sound.pause());
 window.addEventListener('pageshow',()=>{if(!document.hidden)sound.resume();});
 window.addEventListener('resize',()=>{
@@ -564,7 +667,7 @@ $('reader').addEventListener('pointerup',e=>{
   if(e.target.closest('button')||!window.getSelection().isCollapsed)return;
   const dx=e.clientX-p.x,dy=e.clientY-p.y,distance=Math.hypot(dx,dy);
   if(distance>45)turn((Math.abs(dx)>Math.abs(dy)?dx:dy)>0?-1:1);
-  else if(distance<10 && performance.now()-p.time<500)turn(e.clientX<innerWidth*.21 && !lastGate?-1:1);
+  else if(distance<10 && performance.now()-p.time<500)turn(e.clientX<innerWidth*.21 && (!lastGate || current.titlePage)?-1:1);
 });
 window.addEventListener('wheel',e=>{
   if(!current || e.ctrlKey || $('panel').open || $('landscape').open) return;

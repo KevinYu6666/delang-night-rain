@@ -9,7 +9,7 @@
   <meta name="robots" content="noindex, noarchive">
   <title>德朗夜雨 · 试读</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="reader.css">
+  <link rel="stylesheet" href="reader.css?v=3">
 </head>
 <body data-mode="cover">
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="defs" aria-hidden="true">
@@ -32,8 +32,10 @@
 </svg>
 <div id="backdrop" aria-hidden="true">
   <div id="pictures"></div>
+  <div id="practical"></div>
   <canvas id="rain"></canvas>
   <div id="shade"></div>
+  <div id="lens"></div>
 </div>
 <header>
   <div class="brand cover-only"><svg><use href="#mountain"/></svg><span>沉浸阅读</span></div>
@@ -61,6 +63,14 @@
 <main class="reader-only" id="reader">
   <button id="picture" title="查看场景" aria-label="查看场景"><svg><use href="#frame"/></svg></button>
   <div id="page" aria-label="正文">
+    <section id="interleaf" aria-live="polite" hidden>
+      <div id="ordinal"></div>
+      <h2 id="chapterName"></h2>
+      <svg class="waterline" viewBox="0 0 136 26" aria-hidden="true">
+        <path d="M5 13c14-7 27 7 42 0s27 7 42 0 27 7 42 0M26 19c9 2 15 3 22 0 14-7 26 7 40 0 8-4 14-3 22 0"/>
+        <path d="M59 10a9 9 0 0 1 18 0" />
+      </svg>
+    </section>
     <article id="story" aria-live="polite" aria-atomic="true"></article>
     <button id="gate" hidden></button>
   </div>
@@ -89,9 +99,9 @@
   <button id="exitView" aria-label="返回正文"><svg><use href="#cross"/></svg></button>
 </dialog>
 <div id="notice" role="status" aria-live="polite"></div>
-<script src="story.js"></script>
-<script src="sound.js"></script>
-<script src="weather.js"></script>
-<script src="reader.js"></script>
+<script src="story.js?v=3"></script>
+<script src="sound.js?v=3"></script>
+<script src="weather.js?v=3"></script>
+<script src="reader.js?v=3"></script>
 </body>
 </html>
